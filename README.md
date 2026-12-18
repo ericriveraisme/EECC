@@ -4,7 +4,7 @@ Eric's Electrical Co-op Corp — JNCIS-SP (JN0-364) Service Provider Lab (Junos 
 
 # EECC — Eric's Electrical Co-op Corp (Service Provider Lab)
 
-A simulated regional electric cooperative service-provider backbone built on **Junos OS 25.2** (`vJunos-router` and `vJunos-switch`) inside **Containerlab** on **RHEL 10**.
+A simulated regional electric cooperative service-provider backbone built on **Junos OS 26.2** (`vJunos-router` and `vJunos-switch`) inside **Containerlab** on **RHEL 10**.
 
 This repository documents a **manual-first engineering workflow**: every routing instance, protocol adjacency, BGP attribute policy, MPLS LSP, and Layer 2 protection mechanism is built, verified, and broken/repaired by hand via the Junos CLI in preparation for **JNCIS-SP (`JN0-364`)**, followed by Ansible/PyEZ CI/CD validation and a public live-traffic telemetry dashboard.
 
@@ -74,7 +74,7 @@ This repository documents a **manual-first engineering workflow**: every routing
 
 ## Host Environment & Quick Start
 
-* **Host:** Bahamut-Linux (RHEL 10 Minimal/Server, 64 GB RAM, KVM enabled, Docker CE, Containerlab)
+* **Host:** Linux Host Lab (RHEL 10 Minimal/Server, 64 GB RAM, KVM enabled, Docker CE, Containerlab)
 * **Containerlab Interface Mapping Note:** On both `juniper_vjunosrouter` and `juniper_vjunosswitch`, Containerlab `eth0` maps to management (`fxp0`), while `eth1` maps to the first data port `ge-0/0/0`.
 
 ```bash
