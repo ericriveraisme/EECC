@@ -1,0 +1,76 @@
+# --- Containerlab Runtime & Generated State ---
+# Contains generated TLS certs, CA keys, authorized_keys, and runtime topology data
+clab-*/
+*.clab.yml.bak
+*.clab.yml.annotations.json
+
+# --- Keys, Certificates & Credentials ---
+*.key
+*.pem
+*.crt
+*.csr
+*.p12
+*.pfx
+*.jks
+*.ppk
+id_rsa*
+id_ed25519*
+id_ecdsa*
+authorized_keys
+
+# --- Environment Variables & Automation Secrets ---
+.env
+.env.*
+secrets.yml
+secrets.yaml
+vault_pass*
+.vault_pass*
+
+# --- Juniper / Junos Licenses, Packages & Compressed Backups ---
+license.key
+*.lic
+juniper.conf.gz
+rescue.conf.gz
+*.conf.gz
+
+# --- VM Disk Images, ISOs & Container Tarballs ---
+*.qcow2
+*.qcow
+*.img
+*.vmdk
+*.vdi
+*.ova
+*.ovf
+*.iso
+*.tar
+*.tar.gz
+*.tgz
+*.tar.xz
+*.tar.zst
+*.zip
+vrnetlab/
+
+# --- Packet Captures, Logs & Temp Files ---
+*.pcap
+*.pcapng
+*.cap
+*.log
+*.bak
+*.tmp
+*.swp
+*.swo
+*~
+
+# --- Python / Ansible / PyEZ (for future automation) ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.retry
+.ansible/
+
+# --- Editor & OS Junk ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
