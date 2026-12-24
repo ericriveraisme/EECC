@@ -1,9 +1,9 @@
 set version 26.2R1.7
 set system host-name r3
-set system root-authentication encrypted-password "$6$tRfD94Cq$M0wB8RSeKRHjxSL9bYaageCmiGbgSW4wEBIhiv00da/y0.XsM8IpxnQ4PWrxUGfwbkWd.hITKMUceZUsZGDR/."
+set system root-authentication encrypted-password "<REDACTED>"
 set system login user admin uid 2000
 set system login user admin class super-user
-set system login user admin authentication encrypted-password "$6$HzbRFUrt$O8hfiIo/ShKEzJZGdVO2qec8Tz3y0i1gmUulrcq/2Usq5F4qE4nkty4RQNQvN9yEJe3O69IsXuLo/kdN61VFF/"
+set system login user admin authentication encrypted-password "<REDACTED>"
 set system services netconf ssh
 set system services ssh root-login allow
 set system management-instance

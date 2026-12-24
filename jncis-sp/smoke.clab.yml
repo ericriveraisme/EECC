@@ -1,0 +1,16 @@
+name: jncis-smoke
+
+topology:
+  nodes:
+    r1:
+      kind: juniper_vjunosrouter
+      image: localhost/vrnetlab/juniper_vjunos-router:26.2R1.7
+    host1:
+      kind: linux
+      image: docker.io/library/alpine:latest
+      exec:
+        - ip addr add 10.0.12.2/30 dev eth1
+        - ip link set eth1 up
+
+  links:
+    - endpoints: ["r1:eth1", "host1:eth1"]

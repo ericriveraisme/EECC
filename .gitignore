@@ -74,3 +74,8 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+
+# Redacted/sanitized export variants if you keep raw exports locally
+*.raw.set
+*.raw.conf
