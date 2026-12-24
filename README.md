@@ -15,7 +15,7 @@ The Day 1 environment uses **RHEL 10.3** on `ifrit-rhel`, dual-booted with Ubunt
 | [Three-router triangle (`sp-tri`)](labs/sp-tri/README.md) | Day 1 build in progress | Three interconnected vJunos routers and configuration snapshots. |
 | [Router and host smoke topology](labs/smoke/README.md) | Topology defined | One vJunos router and an Alpine host. |
 
-[Day 1 setup and operations runbook](docs/runbooks/day-1-setup.md) | [Lab documentation template](templates/lab-readme.md) | [Troubleshooting template](templates/troubleshooting.md)
+[Day 1 setup and operations runbook](docs/runbooks/day-1-setup.md) | [RHEL host update checklist](docs/runbooks/rhel-host-migration.md) | [Lab documentation template](templates/lab-readme.md) | [Troubleshooting template](templates/troubleshooting.md)
 
 ### Current `sp-tri` Topology
 
