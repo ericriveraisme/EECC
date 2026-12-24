@@ -1,0 +1,18 @@
+name: sp-tri
+
+topology:
+  nodes:
+    r1:
+      kind: juniper_vjunosrouter
+      image: localhost/vrnetlab/juniper_vjunos-router:26.2R1.7
+    r2:
+      kind: juniper_vjunosrouter
+      image: localhost/vrnetlab/juniper_vjunos-router:26.2R1.7
+    r3:
+      kind: juniper_vjunosrouter
+      image: localhost/vrnetlab/juniper_vjunos-router:26.2R1.7
+
+  links:
+    - endpoints: ["r1:eth1", "r2:eth1"] # ge-0/0/0 <-> ge-0/0/0
+    - endpoints: ["r2:eth2", "r3:eth1"] # ge-0/0/1 <-> ge-0/0/0
+    - endpoints: ["r1:eth2", "r3:eth2"] # ge-0/0/1 <-> ge-0/0/1
