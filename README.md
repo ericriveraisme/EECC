@@ -1,4 +1,4 @@
-# EECC — Eric's Electrical Co-op Corp (Service Provider Lab)
+# EECC — Eric's Electrical Co-op (Service Provider Lab)
 
 A service-provider lab for a simulated regional electric cooperative, using **Junos OS 26.2** and **Containerlab** on **RHEL 10**. The current Day 1 environment runs three `vJunos-router` nodes; the larger backbone, including `vJunos-switch` nodes, is planned.
 
