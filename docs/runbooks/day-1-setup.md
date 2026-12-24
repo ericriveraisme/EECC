@@ -2,7 +2,9 @@
 
 **Repository:** `ericriveraisme/EECC` (`~/labs/eecc`)\
 **Host OS:** Red Hat Enterprise Linux 10.3 (`ifrit-rhel`, dual-booted with Ubuntu)\
-**Objective:** Build and operate a repeatable, version-controlled `vJunos-router` lab environment for JNCIS-SP study using Containerlab and Podman, featuring automated secret redaction for public Git pushes and persistent read-write cold storage for raw backups.
+**Objective:** Build and operate a repeatable, version-controlled `vJunos-router` lab environment for JNCIS-SP study using Containerlab and Podman, with automated redaction and persistent read-write cold storage for raw backups.
+
+[Project overview](../../README.md) | [sp-tri lab](../../labs/sp-tri/README.md)
 
 ---
 
@@ -21,8 +23,8 @@ The lab separates **ephemeral lab runtime**, **public version control**, and **p
 
 1. `lab-snap` connects to each running router via SSH (`sshpass`).
 2. **Raw** Junos `.set` configs are written to `~/lab-snapshots/<lab>-<timestamp>/`.
-3. **Sanitized** `.set` configs (with password hashes, keys, and communities replaced by `"<REDACTED>"`) are written to `~/labs/eecc/jncis-sp/configs/<lab>/`.
-4. A pre-commit guard checks the repo config directory for any remaining Junos `$6$` or `$9$` hashes before committing and optionally pushing to GitHub.
+3. Filtered `.set` configs are written to `~/labs/eecc/labs/<lab>/configs/`.
+4. A guard checks for some Junos hashes before automatically committing and optionally pushing. Neither the filter nor the guard catches every possible secret; review exports and Git history before publishing.
 5. If `/mnt/eecc-cold` is verified as mounted `rw`, the raw timestamped bundle is copied to `/mnt/eecc-cold/lab-snapshots/<lab>/`.
 
 ---
@@ -40,7 +42,13 @@ command -v sshpass
 
 Expected output: `/usr/bin/sshpass`.
 
+The topology uses a locally built `localhost/vrnetlab/juniper_vjunos-router:26.2R1.7` image; obtain the Junos image through the appropriate Juniper channels and build it with vrnetlab before deploying. KVM, Podman, and Containerlab must also be available on the host.
+
+The snapshot example below reads the lab password from the exported `SSHPASS` environment variable rather than embedding it in the command. Set it in the local environment using your preferred secure method. For an interactive shell, `read -rs -p 'Lab password: ' SSHPASS; echo; export SSHPASS` prompts once; unattended shells need their own provisioned environment. Before running unattended snapshots, verify each router's SSH host-key fingerprint through a trusted channel and add it to your user's `known_hosts`; host-key checking remains enabled. Key-based authentication is preferable when configured.
+
 ### 2.2 Repair External `ext4` Cold Storage (If Mounted Read-Only)
+
+**Host-specific example:** The device, UUID, and mount paths below belong to this lab host. Do not copy them to another system without identifying and verifying its storage device and mount points. Filesystem repair requires the target filesystem to be unmounted.
 
 If `/dev/sda1` (`EECC-COLD`) falls back to read-only (`ro`) after a power event or dual-boot switch, unmount **every** mount point referencing the partition before running `e2fsck`:
 
@@ -139,35 +147,47 @@ However, **tracked `.set` files bypass `.gitignore`**, and filename patterns can
 
 ### 3.3 The `lab-snap` Shell Function (`~/.bashrc`)
 
-Replace any earlier `lab-snap` definition with the redacting version below. It keeps raw configs in cold storage, writes redacted configs to Git, and aborts the commit if a `$6$` or `$9$` hash slips through.
+After moving to this repository layout, update the existing local `lab-snap` function as shown below. This example targets `sp-tri` and keeps the existing automatic commit and optional `--push` behavior. Confirm that all expected routers were exported. **It can publish without a review pause:** its filters and hash check are not comprehensive, so inspect exports and history before enabling `--push`. A push publishes the current branch's unpushed commits, not just the snapshot. Raw snapshots and image archives may contain credentials; restrict access to both local and cold-storage copies.
+
+The repository is assumed to be at `~/labs/eecc`. The separately defined local `lab-ls` and `lab-ssh` helpers are not supplied by this repository. Replace the old function in `~/.bashrc` with the definition below and reload the shell before using it. Update any other local helper paths after moving the files; editing this runbook does not change `~/.bashrc` on the RHEL host.
+
+The cold-storage copy is attempted after Git operations. A failed or unavailable cold-storage transfer therefore reports an error even if the snapshot was already committed or pushed.
 
 ```bash
-cp ~/.bashrc ~/.bashrc.bak
-sed -i '/^lab-snap() {/,/^}/d' ~/.bashrc
-
-cat <<'EOF' >> ~/.bashrc
-
 lab-snap() {
   local lab="${1:?Usage: lab-snap <lab-name> [--images] [--push]}"
   shift
+  if [[ "$lab" != "sp-tri" ]]; then
+    echo "ERROR: This example supports sp-tri only." >&2
+    return 1
+  fi
   local do_images=0 do_push=0
+  local arg
   for arg in "$@"; do
-    [[ "$arg" == "--images" ]] && do_images=1
-    [[ "$arg" == "--push" ]] && do_push=1
+    case "$arg" in
+      --images) do_images=1 ;;
+      --push) do_push=1 ;;
+      *) echo "ERROR: Unknown option: $arg" >&2; return 1 ;;
+    esac
   done
 
   local ts
   ts="$(date +%Y%m%d-%H%M%S)"
-  local repo_cfg="${LAB_DIR}/configs/${lab}"
+  local repo="$HOME/labs/eecc"
+  local lab_dir="${repo}/labs/${lab}"
+  local topology="${lab_dir}/${lab}.clab.yml"
+  local repo_cfg="${lab_dir}/configs"
   local snap_dir="$HOME/lab-snapshots/${lab}-${ts}"
   local cold_dir="/mnt/eecc-cold/lab-snapshots/${lab}"
 
-  mkdir -p "$repo_cfg" "$snap_dir"
-  cp -a "${LAB_DIR}/${lab}.clab.yml" "$snap_dir/"
+  [[ -f "$topology" ]] || { echo "ERROR: Topology not found: $topology" >&2; return 1; }
+  [[ -n "${SSHPASS:-}" ]] || { echo "ERROR: Set SSHPASS locally before running lab-snap." >&2; return 1; }
+  mkdir -p "$repo_cfg" "$snap_dir" || return 1
+  cp -a "$topology" "$snap_dir/" || return 1
 
   # Discover running nodes for this lab
   local nodes
-  nodes=$(sudo containerlab inspect --runtime podman -t "${LAB_DIR}/${lab}.clab.yml" --format json \
+  nodes=$(sudo containerlab inspect --runtime podman -t "$topology" --format json \
     | grep -oE '"name": "clab-[^"]+"' | sed -E "s/.*clab-${lab}-([^\"]+)\"/\1/" | sort -u)
 
   if [[ -z "$nodes" ]]; then
@@ -178,13 +198,13 @@ lab-snap() {
   local node ip saved=0
   for node in $nodes; do
     [[ "$node" == host* ]] && continue
-    ip=$(sudo containerlab inspect --runtime podman -t "${LAB_DIR}/${lab}.clab.yml" --format json \
+    ip=$(sudo containerlab inspect --runtime podman -t "$topology" --format json \
       | grep -A 6 "\"name\": \"clab-${lab}-${node}\"" | grep '"ipv4_address"' | head -n 1 | cut -d'"' -f4 | cut -d'/' -f1)
     if [[ -n "$ip" ]]; then
       local raw_file="${snap_dir}/${node}.set"
       local git_file="${repo_cfg}/${node}.set"
-      if sshpass -p 'admin@123' ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-           "admin@${ip}" "show configuration | display set" > "$raw_file" 2>/dev/null; then
+      if sshpass -e ssh -o StrictHostKeyChecking=yes \
+           "admin@${ip}" "show configuration | display set" > "$raw_file"; then
         # Redact common Junos secrets before writing to the public Git repo
         sed -E \
           -e 's/(encrypted-password ).*/\1"<REDACTED>"/' \
@@ -192,56 +212,65 @@ lab-snap() {
           -e 's/(pre-shared-key ).*/\1"<REDACTED>"/' \
           -e 's/(secret ).*/\1"<REDACTED>"/' \
           -e 's/(snmp community )[^ ]+/\1"<REDACTED>"/' \
-          "$raw_file" > "$git_file"
+          "$raw_file" > "$git_file" || return 1
         echo "OK: Exported ${node} (raw -> snapshot, redacted -> repo)"
         saved=1
       else
         rm -f "$raw_file"
-        echo "WARN: Could not SSH/export config from ${node} (${ip})"
+        echo "ERROR: Could not SSH/export config from ${node} (${ip})" >&2
+        return 1
       fi
+    else
+      echo "ERROR: No management address found for ${node}." >&2
+      return 1
     fi
   done
+  [[ "$saved" -eq 1 ]] || { echo "ERROR: No router configurations exported." >&2; return 1; }
 
   if [[ "$do_images" -eq 1 ]]; then
     for node in $nodes; do
       local cname="clab-${lab}-${node}"
       local tag="localhost/vrnetlab/vjunos-snap:${lab}-${node}-${ts}"
-      sudo podman commit "$cname" "$tag" >/dev/null
-      sudo podman save -o "${snap_dir}/${node}.tar" "$tag"
+      sudo podman commit "$cname" "$tag" >/dev/null || return 1
+      sudo podman save -o "${snap_dir}/${node}.tar" "$tag" || return 1
       echo "OK: Committed & saved image ${tag} -> ${snap_dir}/${node}.tar"
     done
   fi
 
   # Pre-commit guard: block Git commit if a Junos $6$ / $9$ hash slipped through
-  if git -C "$HOME/labs/eecc" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    if grep -rnE '"\$[69]\$' "$repo_cfg" >/dev/null 2>&1; then
-      echo "BLOCKED: Unredacted Junos hash detected in ${repo_cfg}! Aborting Git commit."
+  if grep -rnE '\$[69]\$' "$repo_cfg"; then
+    echo "BLOCKED: Unredacted Junos hash detected in ${repo_cfg}! Aborting Git commit." >&2
+    return 1
+  else
+    local grep_status=$?
+    if [[ "$grep_status" -ne 1 ]]; then
+      echo "ERROR: Unable to scan exports for hashes." >&2
       return 1
     fi
-    git -C "$HOME/labs/eecc" add "jncis-sp/configs/${lab}" "jncis-sp/${lab}.clab.yml" 2>/dev/null || true
-    if ! git -C "$HOME/labs/eecc" diff --cached --quiet 2>/dev/null; then
-      git -C "$HOME/labs/eecc" commit -m "lab-snap: ${lab} ${ts}"
-      echo "OK: Committed redacted configs to EECC git repo."
-      if [[ "$do_push" -eq 1 ]]; then
-        git -C "$HOME/labs/eecc" push && echo "OK: Pushed configs to GitHub."
-      fi
-    else
-      echo "INFO: No config diffs to commit."
-    fi
+  fi
+  local cfg_path="labs/${lab}/configs" topology_path="labs/${lab}/${lab}.clab.yml"
+  git -C "$repo" add -- "$cfg_path" "$topology_path" || return 1
+  if ! git -C "$repo" diff --cached --quiet -- "$cfg_path" "$topology_path"; then
+    git -C "$repo" commit -m "lab-snap: ${lab} ${ts}" -- "$cfg_path" "$topology_path" || return 1
+    echo "OK: Committed filtered configs to EECC git repo."
+  else
+    echo "INFO: No config diffs to commit."
+  fi
+  if [[ "$do_push" -eq 1 ]]; then
+    git -C "$repo" push || return 1
+    echo "OK: Pushed current branch to GitHub."
   fi
 
   # Cold storage transfer (receives raw snapshot)
   if mountpoint -q /mnt/eecc-cold && findmnt -no OPTIONS /mnt/eecc-cold | grep -qvE '(^|,)ro(,|$)'; then
-    mkdir -p "$cold_dir"
-    cp -a "$snap_dir" "${cold_dir}/"
+    mkdir -p "$cold_dir" || return 1
+    cp -a "$snap_dir" "${cold_dir}/" || return 1
     echo "CONFIRMED: Raw snapshot transferred to cold storage (${cold_dir}/${lab}-${ts})."
   else
     echo "SKIPPED COLD XFER: /mnt/eecc-cold is not mounted read-write. Local snapshot kept at: ${snap_dir}"
-    return $(( saved == 0 ? 1 : 0 ))
+    return 1
   fi
 }
-EOF
-source ~/.bashrc
 ```
 
 ### 3.4 Auditing `origin/main` Without Paging
@@ -251,7 +280,7 @@ When verifying what reached GitHub, use `--no-pager` so `git show` does not paus
 ```bash
 git -C ~/labs/eecc fetch origin
 git -C ~/labs/eecc --no-pager show --stat origin/main
-git -C ~/labs/eecc --no-pager show origin/main -- jncis-sp/configs/sp-tri/*.set
+git -C ~/labs/eecc --no-pager show origin/main -- labs/sp-tri/configs/*.set
 git -C ~/labs/eecc grep -nE '(encrypted-password|secret|authentication-key|community)' || true
 ```
 
@@ -262,16 +291,16 @@ git -C ~/labs/eecc grep -nE '(encrypted-password|secret|authentication-key|commu
 ### 4.1 Deploy & Inspect
 
 ```bash
-sudo containerlab deploy --runtime podman -t ~/labs/eecc/jncis-sp/sp-tri.clab.yml
-lab-ls
+sudo containerlab deploy --runtime podman -t ~/labs/eecc/labs/sp-tri/sp-tri.clab.yml
+sudo containerlab inspect --runtime podman -t ~/labs/eecc/labs/sp-tri/sp-tri.clab.yml
 ```
 
 ### 4.2 Verify Data-Plane Interfaces
 
-Containerlab wires point-to-point links without assigning Junos `inet` addresses. Log in to each router and verify `ge-0/0/*` interfaces are present:
+Containerlab wires point-to-point links without assigning Junos `inet` addresses. Use the management address from the inspect output to connect. Replace `ROUTER_MANAGEMENT_IP` below with the address, and verify the host-key fingerprint through a trusted channel:
 
 ```bash
-lab-ssh sp-tri r1
+ssh admin@ROUTER_MANAGEMENT_IP
 ```
 
 ```text
@@ -305,7 +334,7 @@ lab-snap sp-tri --push
 Verify both destinations:
 
 ```bash
-grep -n "encrypted-password" ~/labs/eecc/jncis-sp/configs/sp-tri/r1.set
+grep -n "encrypted-password" ~/labs/eecc/labs/sp-tri/configs/r1.set
 ls -la /mnt/eecc-cold/lab-snapshots/sp-tri/
 ```
 
@@ -313,7 +342,7 @@ ls -la /mnt/eecc-cold/lab-snapshots/sp-tri/
 
 ```bash
 lab-snap sp-tri --push
-sudo containerlab destroy --runtime podman -t ~/labs/eecc/jncis-sp/sp-tri.clab.yml --cleanup
+sudo containerlab destroy --runtime podman -t ~/labs/eecc/labs/sp-tri/sp-tri.clab.yml --cleanup
 sudo podman ps -a --filter "name=clab-sp-tri"
 ip netns list | grep -E 'clab|sp-tri' || true
 sync
@@ -325,5 +354,5 @@ sudo systemctl reboot
 ```bash
 findmnt -no SOURCE,TARGET,OPTIONS /mnt/eecc-cold
 ls -la /mnt/eecc-cold/lab-snapshots/sp-tri/
-sudo containerlab deploy --runtime podman -t ~/labs/eecc/jncis-sp/sp-tri.clab.yml
+sudo containerlab deploy --runtime podman -t ~/labs/eecc/labs/sp-tri/sp-tri.clab.yml
 ```
