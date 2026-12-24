@@ -4,13 +4,43 @@ Eric's Electrical Co-op Corp — JNCIS-SP (JN0-364) Service Provider Lab (Junos 
 
 # EECC — Eric's Electrical Co-op Corp (Service Provider Lab)
 
-A simulated regional electric cooperative service-provider backbone built on **Junos OS 26.2** (`vJunos-router` and `vJunos-switch`) inside **Containerlab** on **RHEL 10**.
+A service-provider lab for a simulated regional electric cooperative, using **Junos OS 26.2** and **Containerlab** on **RHEL 10**. The current Day 1 environment runs three `vJunos-router` nodes; the larger backbone, including `vJunos-switch` nodes, is planned.
 
-This repository documents a **manual-first engineering workflow**: every routing instance, protocol adjacency, BGP attribute policy, MPLS LSP, and Layer 2 protection mechanism is built, verified, and broken/repaired by hand via the Junos CLI in preparation for **JNCIS-SP (`JN0-364`)**, followed by Ansible/PyEZ CI/CD validation and a public live-traffic telemetry dashboard.
+This repository documents a **manual-first engineering workflow** for **JNCIS-SP (`JN0-364`)**: build, verify, and break/repair routing and switching features via the Junos CLI before introducing planned Ansible/PyEZ CI/CD validation and a public live-traffic telemetry dashboard.
 
 ---
 
-## Architecture Overview
+## Current Topologies
+
+The Day 1 environment uses **RHEL 10.3** on `ifrit-rhel`, dual-booted with Ubuntu, with Containerlab and rootful Podman. The repository currently contains:
+
+* **[`jncis-sp/sp-tri.clab.yml`](jncis-sp/sp-tri.clab.yml):** Three `vJunos-router` nodes (`r1`, `r2`, and `r3`) connected in a triangle, using Junos `26.2R1.7`.
+* **[`jncis-sp/smoke.clab.yml`](jncis-sp/smoke.clab.yml):** A single `vJunos-router` connected to an Alpine Linux host for a basic smoke topology.
+* **[`jncis-sp/configs/sp-tri/`](jncis-sp/configs/sp-tri/):** Redacted configuration snapshots for the three routers. The saved `r1` and `r2` configurations include addresses on their shared `/30` link.
+
+### Current `sp-tri` Topology
+
+```text
+                  [ r1 ]-------------[ r2 ]
+                     \               /
+                      \             /
+                       \           /
+                          [ r3 ]
+```
+
+| Link | Junos interfaces | Addresses in saved snapshots |
+| :--- | :--- | :--- |
+| `r1` — `r2` | `r1 ge-0/0/0` — `r2 ge-0/0/0` | `10.0.12.1/30` — `10.0.12.2/30` |
+| `r1` — `r3` | `r1 ge-0/0/1` — `r3 ge-0/0/1` | Not shown |
+| `r2` — `r3` | `r2 ge-0/0/1` — `r3 ge-0/0/0` | Not shown |
+
+The diagram shows topology wiring; it does not imply that every link has been configured or verified.
+
+The [Day 1 runbook](jncis-sp-day-1-lab-runbook.md) documents setup, deployment, snapshotting, cold storage, and teardown. These initial topologies are distinct from the planned numbered labs below.
+
+---
+
+## Planned Backbone Architecture (FUTURE)
 
 ```text
                   [ TRANSIT-A (AS 65100) ]       [ TRANSIT-B (AS 65200) ]
@@ -35,15 +65,15 @@ This repository documents a **manual-first engineering workflow**: every routing
           [ HOST-MEMBER-1 ]              [ HOST-MEMBER-2 ]
 ```
 
-### Core Design Principles
+### Planned Core Design Principles
 
-1. **Clean Master Routing Table (`inet.0` / `inet6.0`):** Reserved strictly for EECC infrastructure loopbacks (`10.255.0.0/24`) and point-to-point transport links (`10.255.1.0/24`).
-2. **Routing Instance Isolation:** Customer co-op networks (`CUST-COOP-A`), out-of-band management (`MGMT-OOB`), and policy-steered transit flows (`FBF-STEER-B`) are isolated from `inet.0` using `virtual-router` and `forwarding` instances paired with `rib-groups`.
-3. **Manual CLI Mastery Before Automation:** All topologies in `topologies/` are built and verified manually before introducing GitHub Actions `commit check` pipelines and live telemetry exports.
+1. **Clean Master Routing Table (`inet.0` / `inet6.0`):** Reserve the master tables for EECC infrastructure loopbacks and point-to-point transport links, including IPv4 ranges `10.255.0.0/24` and `10.255.1.0/24`.
+2. **Routing Instance Isolation:** Isolate customer co-op networks (`CUST-COOP-A`), out-of-band management (`MGMT-OOB`), and policy-steered transit flows (`FBF-STEER-B`) from `inet.0` using `virtual-router` and `forwarding` instances paired with `rib-groups`.
+3. **Manual CLI Mastery Before Automation:** Build and verify the planned numbered topologies manually before introducing GitHub Actions `commit check` pipelines and live telemetry exports.
 
 ---
 
-## Node & Autonomous System Inventory
+## Planned Node & Autonomous System Inventory
 
 | Node | Platform (`Containerlab` Kind) | ASN | Role | Loopback0 (`IPv4` / `IPv6`) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -60,7 +90,9 @@ This repository documents a **manual-first engineering workflow**: every routing
 
 ---
 
-## JNCIS-SP (`JN0-364`) Lab Progression
+## Planned JNCIS-SP (`JN0-364`) Lab Progression
+
+These numbered topology modules are planned; the current Day 1 files are under `jncis-sp/`.
 
 * **`topologies/01-routing-instances-fbf/`** — Longest-prefix vs. preference resolution, `aggregate` (`reject`) vs. `generate`, `martians`, `virtual-router` (`MGMT-OOB`, `CUST-COOP-A`), `rib-groups`, `forwarding` instances (FBF), per-flow load balancing, and firewall policers.
 * **`topologies/02-ospf-multiarea-v3/`** — Multi-area OSPFv2 & OSPFv3 (`Area 0`, stub, totally stubby, NSSA, virtual links), LSA types `1–5` and `7`, MD5/IPsec authentication, and export policies.
@@ -74,26 +106,32 @@ This repository documents a **manual-first engineering workflow**: every routing
 
 ## Host Environment & Quick Start
 
-* **Host:** Linux Host Lab (RHEL 10 Minimal/Server, 64 GB RAM, KVM enabled, Docker CE, Containerlab)
+* **Host:** `ifrit-rhel` (RHEL 10.3, dual-booted with Ubuntu, KVM, rootful Podman, and Containerlab)
 * **Containerlab Interface Mapping Note:** On both `juniper_vjunosrouter` and `juniper_vjunosswitch`, Containerlab `eth0` maps to management (`fxp0`), while `eth1` maps to the first data port `ge-0/0/0`.
 
 ```bash
-# Deploy a topology module
-sudo containerlab deploy -t topologies/01-routing-instances-fbf/eecc-01.clab.yml
+# Deploy the Day 1 topology using Podman
+sudo containerlab deploy --runtime podman -t ~/labs/eecc/jncis-sp/sp-tri.clab.yml
 
-# Connect to a router CLI
-ssh admin@clab-eecc-01-EECC-PE1
+# Inspect the lab and connect to a router using the local lab helpers
+lab-ls
+lab-ssh sp-tri r1
 
-# Tear down and clean up
-sudo containerlab destroy -t topologies/01-routing-instances-fbf/eecc-01.clab.yml --cleanup
+# Snapshot configs and optionally push redacted copies
+lab-snap sp-tri --push
+
+# Tear down after taking a snapshot
+sudo containerlab destroy --runtime podman -t ~/labs/eecc/jncis-sp/sp-tri.clab.yml --cleanup
 ```
+
+The commands assume the repository is at `~/labs/eecc` and the local lab helpers are configured. Raw snapshots are kept locally and copied to `/mnt/eecc-cold` when it is mounted read-write. Review redacted exports before publishing; see the [Day 1 runbook](jncis-sp-day-1-lab-runbook.md) for details.
 
 ---
 
 ## Roadmap
 
 - [x] Pass JNCIA-Junos (`JN0-106`) — December 15, 2026 (87%)
-- [ ] Stand up RHEL 10 + Containerlab dual-boot environment on Bahamut-Linux
+- [x] Stand up RHEL 10 + Containerlab dual-boot lab environment
 - [ ] Complete manual CLI build & break/fix verification across Labs `01`–`06`
 - [ ] Pass JNCIS-SP (`JN0-364`)
 - [ ] Add Ansible/PyEZ `commit check` CI/CD workflows & publish live traffic dashboard
